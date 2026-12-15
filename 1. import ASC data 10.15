@@ -1,0 +1,117 @@
+
+/*****************************************************************************
+
+Compulsory Schooling Laws and Human Capital
+Import ACS Data and merge on CSLs
+2026-10-15
+
+*****************************************************************************/
+
+clear all
+set more off
+
+global path "/Users/emiliaboino/Desktop/ECN372/IPUMS/"
+
+*1. Import ACS Data
+use "${path}/Raw Data/usa_00002.dta", clear
+
+drop sample serial cbserial strata cluster 
+
+*2. Merge in postal codes
+rename bpl stfips
+
+merge m:1 stfips using "${path}/Raw Data/stlookup"
+
+*tab_merge
+*tab stfips if _merge==1
+
+keep if _merge==3
+drop _merge
+
+*3. Merge in CSLs
+gen yearat14 = birthyr + 14
+rename state state_orig
+rename postal state
+
+merge m:1 state yearat14 using "${path}/Raw Data/comp schooling laws.dta"
+
+*tab _merge
+*tab stfifps if _merge==1
+
+keep if _merge==3
+drop _merge
+
+*Education
+* Years of completed education from IPUMS ACS EDUCD
+gen educ_years = .
+
+* No schooling, preschool, and kindergarten
+replace educ_years = 0   if inlist(educd, 2, 11, 12)
+
+* Elementary school
+replace educ_years = 2 if educd == 10
+replace educ_years = 2.5 if educd == 13
+replace educ_years = 1   if educd == 14
+replace educ_years = 2   if educd == 15
+replace educ_years = 3   if educd == 16
+replace educ_years = 4   if educd == 17
+
+replace educ_years = 6.5 if educd == 20
+replace educ_years = 5.5 if educd == 21
+replace educ_years = 5   if educd == 22
+replace educ_years = 6   if educd == 23
+replace educ_years = 7.5 if educd == 24
+replace educ_years = 7   if educd == 25
+replace educ_years = 8   if educd == 26
+
+* High school
+replace educ_years = 9   if educd == 30
+replace educ_years = 10  if educd == 40
+replace educ_years = 11  if educd == 50
+replace educ_years = 12  if inrange(educd, 60, 64)
+
+* College, no degree
+replace educ_years = 12.5 if educd == 65
+replace educ_years = 13   if inlist(educd, 70)
+replace educ_years = 14   if educd == 80
+replace educ_years = 14.5   if educd == 71
+replace educ_years = 15   if educd == 90
+
+* College degrees
+replace educ_years = 14 if inrange(educd, 81, 83)
+replace educ_years = 16 if inlist(educd, 100, 101)
+
+* Graduate education
+replace educ_years = 17 if educd == 110
+replace educ_years = 18 if inlist(educd, 111, 114)
+replace educ_years = 19 if educd == 112
+replace educ_years = 20 if inlist(educd, 113, 115, 116)
+
+* N/A, unknown, and missing remain missing
+replace educ_years = . if inlist(educd, 0, 1, 999)
+
+label variable educ_years "Years of completed education"
+
+
+*Gender
+gen female = sex-1
+
+*Race
+gen race_black = (race==2) if race!=.
+gen race_other = (!inlist(race,1,2)) if race!=.
+
+*Ethnicity
+gen ethn_hisp = (hispan!=0) if hispan!=.
+
+
+* CSLs
+*note: drop is the variable name and does not mean the command drop.
+gen csl_16 = (drop==16) if drop !=.
+gen csl_g17 = (drop>=17) if drop !=.
+
+*private health insurance coverage
+gen privins = hcovpriv-1
+
+
+save "ACS_clean.dta", replace
+
